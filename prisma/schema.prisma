@@ -1,0 +1,412 @@
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               Int      @id @default(autoincrement())
+  name             String
+  email            String   @unique
+  password         String?
+  roleId           Int
+  role             Role     @relation(fields: [roleId], references: [id])
+  isAdmin          Boolean  @default(false)
+  status           Int      @default(0)
+  verified         Int      @default(0)
+  walletBalance    Decimal  @default(0) @db.Decimal(10,2)
+  walletLimit      Decimal  @default(0) @db.Decimal(10,2)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  refreshTokens RefreshToken[]
+  userRateMappings UserRateMapping[]
+  @@map("users")
+}
+
+model Role {
+  id        Int     @id @default(autoincrement())
+  name      String  @unique
+  isAdmin   Boolean @default(false)
+
+  users     User[]
+  permissions RolePermission[]
+
+  createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt @default(now())
+ @@map("roles")
+}
+
+model Permission {
+  id        Int     @id @default(autoincrement())
+  name      String
+  key       String  @unique
+  module    String?
+
+  roles     RolePermission[]
+
+  createdAt DateTime @default(now())
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           Int @id @default(autoincrement())
+  roleId       Int
+  permissionId Int
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  @@unique([roleId, permissionId])
+
+  @@map("role_permissions")
+}
+
+
+
+model DeliveryPartner {
+  id          Int      @id @default(autoincrement())
+
+  name        String
+  code        String   @unique
+  displayName String   @map("display_name")
+
+  alias       String?  @map("delivery_partner_alias")
+
+  status      Boolean  @default(true)
+  isDeleted   Boolean  @default(false) @map("is_deleted")
+
+  priority    Int      @default(100) @map("partner_priority")
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  modes       Mode[]
+  zones       Zone[]
+  rateCharts RateChart[]
+  rateChartItems RateChartItem[]
+  vasMasters VasMaster[]
+  vasRates VasRate[]
+  userRateMappings UserRateMapping[]
+  @@map("delivery_partners")
+ 
+}
+model Mode {
+  id        Int      @id @default(autoincrement())
+  deliveryPartnerId Int?
+  deliveryPartner DeliveryPartner? @relation(fields: [deliveryPartnerId], references: [id], onDelete: Cascade)
+  name      String
+  code      String
+  status    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  zones     Zone[]
+  rateCharts RateChart[]
+  rateChartItems RateChartItem[]
+  vasMasters VasMaster[]
+  vasRates VasRate[]
+  userRateMappings UserRateMapping[]
+  @@map("modes")
+}
+
+
+model Zone {
+  id            Int      @id @default(autoincrement())
+
+  pincode       String   @db.VarChar(6)
+  city          String?
+  state         String?
+
+  deliveryPartnerId Int
+  deliveryPartner   DeliveryPartner @relation(fields: [deliveryPartnerId], references: [id], onDelete: Cascade)
+
+  modeId        Int
+  mode          Mode     @relation(fields: [modeId], references: [id])
+
+  type          ZoneType @default(REGULAR)
+  zone          String
+
+  pickup        Boolean  @default(false)
+  cod           Boolean  @default(false)
+  abd           Boolean  @default(false)
+
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+
+  locationCode  String?
+  hubName       String?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+
+  @@index([pincode])
+  @@index([deliveryPartnerId])
+  @@index([modeId])
+  @@index([zone])
+
+  @@map("zones")
+}
+
+model RefreshToken {
+  id         Int      @id @default(autoincrement())
+
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  token      String   @unique
+  expiresAt  DateTime
+
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+
+  @@map("refresh_token")
+}
+
+enum ZoneType {
+  REGULAR
+  ODA
+  OPA
+}
+
+
+model Job {
+  id              Int       @id @default(autoincrement())
+  type            String
+  status          String    @default("PENDING")
+  priority        Int       @default(1)
+  payload         Json
+  progress        Int       @default(0)
+  totalItems      Int       @default(0)
+  processedItems  Int       @default(0)
+  successItems    Int       @default(0)
+  failedItems     Int       @default(0)
+  result          Json?
+  error           String?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  @@map("job")
+}
+
+model PincodeList {
+
+  id        Int     @id @default(autoincrement())
+
+  pincode   String  @unique @db.VarChar(6)
+
+  city      String? @db.VarChar(100)
+
+  state     String? @db.VarChar(100)
+
+  createdAt DateTime @default(now())
+
+  @@map("pincode_list")
+}
+
+model RateChart {
+
+  id Int @id @default(autoincrement())
+
+  name String
+
+  deliveryPartnerId Int?
+
+  type String
+
+  category String?
+
+  modeId Int
+
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+
+  createdAt DateTime @default(now())
+
+  updatedAt DateTime @updatedAt
+
+  mode Mode @relation(fields: [modeId], references: [id])
+  deliveryPartner DeliveryPartner? @relation(fields: [deliveryPartnerId],references: [id])
+
+  items RateChartItem[]
+
+  vasRates VasRate[]
+
+  @@index([modeId])
+
+  @@map("rate_chart")
+}
+
+model RateChartItem {
+
+  id Int @id @default(autoincrement())
+
+  rateChartId Int
+
+  modeId Int
+
+  deliveryPartnerId Int?
+
+  fromZone String
+
+  toZone String
+
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+
+  rate Decimal @db.Decimal(10,2)
+
+  createdAt DateTime @default(now())
+
+  updatedAt DateTime @updatedAt
+
+  rateChart RateChart @relation(fields: [rateChartId], references: [id], onDelete: Cascade)
+  deliveryPartner DeliveryPartner? @relation(fields: [deliveryPartnerId],references: [id])
+  mode Mode @relation(fields: [modeId], references: [id])
+
+  @@index([rateChartId])
+
+  @@index([modeId])
+
+  @@index([fromZone])
+
+  @@index([toZone])
+
+  @@map("rate_chart_item")
+}
+
+model VasMaster {
+
+  id Int @id @default(autoincrement())
+
+  modeId Int
+
+  type String
+
+  category String?
+
+  deliveryPartnerId Int?
+
+  name String
+
+  code String
+
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+
+  isActive Boolean @default(true)
+
+  createdAt DateTime @default(now())
+
+  updatedAt DateTime @updatedAt
+
+  mode Mode @relation(fields: [modeId], references: [id])
+
+  deliveryPartner DeliveryPartner? @relation(fields: [deliveryPartnerId],references: [id])
+
+  vasRates VasRate[]
+
+  @@index([modeId])
+
+  @@map("vas_master")
+}
+
+model VasRate {
+
+  id Int @id @default(autoincrement())
+
+  rateChartId Int
+
+  vasMasterId Int
+
+  modeId Int
+  deliveryPartnerId Int?
+
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  
+  value Decimal? @db.Decimal(10,2)
+
+  minCharges Decimal? @db.Decimal(10,2)
+
+  maxCharges Decimal? @db.Decimal(10,2)
+
+  fromRange Decimal? @db.Decimal(10,2)
+
+  toRange Decimal? @db.Decimal(10,2)
+
+  createdAt DateTime @default(now())
+
+  updatedAt DateTime @updatedAt
+
+  rateChart RateChart @relation(fields: [rateChartId], references: [id], onDelete: Cascade)
+
+  vasMaster VasMaster @relation(fields: [vasMasterId], references: [id])
+
+  mode Mode @relation(fields: [modeId], references: [id])
+  deliveryPartner DeliveryPartner? @relation(fields: [deliveryPartnerId],references: [id])
+
+  @@index([rateChartId])
+
+  @@index([vasMasterId])
+
+  @@index([modeId])
+
+  @@map("vas_rate")
+}
+
+
+model UserRateMapping {
+
+  id Int @id @default(autoincrement())
+
+  userId Int
+
+  deliveryPartnerId Int
+
+  modeId Int
+
+  category MappingCategory
+
+  referenceId Int
+
+  isActive Boolean @default(true)
+
+  priority Int @default(1)
+
+  effectiveFrom DateTime
+
+  effectiveTo DateTime?
+
+  createdAt DateTime @default(now())
+
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  deliveryPartner DeliveryPartner @relation(fields: [deliveryPartnerId], references: [id])
+
+  mode Mode @relation(fields: [modeId], references: [id])
+
+  @@index([userId])
+
+  @@index([modeId])
+
+  @@index([referenceId])
+
+  @@index([category])
+
+  @@map("user_rate_mapping")
+}
+
+
+enum MappingCategory {
+
+  RATE
+
+  VAS
+}
